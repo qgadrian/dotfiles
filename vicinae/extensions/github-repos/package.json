@@ -1,17 +1,27 @@
 {
   "name": "github-repos",
-  "title": "GitHub Repos",
-  "description": "Open the pull requests of a saved GitHub repo, and manage the saved list in place.",
+  "title": "GitHub",
+  "description": "Open saved GitHub repos and accounts, and manage both lists in place.",
   "icon": "github.png",
   "author": "qgadrian",
   "license": "MIT",
-  "platforms": ["macOS", "Linux"],
+  "platforms": [
+    "macOS",
+    "Linux"
+  ],
   "commands": [
     {
       "name": "open-repo",
       "title": "GitHub Repos",
       "subtitle": "GitHub",
       "description": "Pick a saved repo and open its open pull requests. Add or remove repos with the actions.",
+      "mode": "view"
+    },
+    {
+      "name": "open-account",
+      "title": "GitHub Accounts",
+      "subtitle": "GitHub",
+      "description": "Pick a saved user or organization and open its profile, settings, developer settings and other pages.",
       "mode": "view"
     }
   ],

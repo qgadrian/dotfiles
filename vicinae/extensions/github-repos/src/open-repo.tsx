@@ -1,6 +1,3 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
 import { useState } from "react";
 import {
   Action,
@@ -13,15 +10,64 @@ import {
   Toast,
   useNavigation,
 } from "@vicinae/api";
+import {
+  FavoritesSection,
+  forgetFavorites,
+  PagesList,
+  type Page,
+} from "./pages";
+import { loadList, saveList } from "./store";
 
-// The saved list lives next to the other Vicinae personal data, which syncs through iCloud
-// (see dotfiles/vicinae/install.sh). It is managed from this command; no need to edit it by hand.
-const REPOS_FILE = join(homedir(), "Documents/work/files/vicinae/data/github-repos.json");
+const REPOS_FILE = "github-repos.json";
 
 const REPO_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
 
 function prsUrl(repo: string) {
   return `https://github.com/${repo}/pulls?q=sort%3Aupdated-desc+is%3Apr+state%3Aopen+`;
+}
+
+function repoPages(repo: string): Page[] {
+  const r = `https://github.com/${repo}`;
+  return [
+    { section: "Repository", title: "Open Pull Requests", url: prsUrl(repo) },
+    { section: "Repository", title: "Code", url: r },
+    { section: "Repository", title: "Issues", url: `${r}/issues` },
+    { section: "Repository", title: "Actions", url: `${r}/actions` },
+    { section: "Repository", title: "Releases", url: `${r}/releases` },
+    { section: "Repository", title: "Branches", url: `${r}/branches` },
+    { section: "Repository", title: "Commits", url: `${r}/commits` },
+    { section: "Repository", title: "Security", url: `${r}/security` },
+    { section: "Repository", title: "Insights", url: `${r}/pulse` },
+    { section: "Settings", title: "Settings", url: `${r}/settings` },
+    {
+      section: "Settings",
+      title: "Collaborators and Teams",
+      url: `${r}/settings/access`,
+    },
+    {
+      section: "Settings",
+      title: "Rules and Branch Protection",
+      url: `${r}/settings/rules`,
+    },
+    {
+      section: "Settings",
+      title: "Actions Secrets",
+      url: `${r}/settings/secrets/actions`,
+    },
+    {
+      section: "Settings",
+      title: "Actions Variables",
+      url: `${r}/settings/variables/actions`,
+    },
+    {
+      section: "Settings",
+      title: "Environments",
+      url: `${r}/settings/environments`,
+    },
+    { section: "Settings", title: "Webhooks", url: `${r}/settings/hooks` },
+    { section: "Settings", title: "Deploy Keys", url: `${r}/settings/keys` },
+    { section: "Settings", title: "Pages", url: `${r}/settings/pages` },
+  ];
 }
 
 // Accepts "owner/repo", "github.com/owner/repo" or a full GitHub URL; returns "owner/repo" or null.
@@ -35,21 +81,20 @@ function parseRepo(input: string): string | null {
 }
 
 function loadRepos(): string[] {
-  if (existsSync(REPOS_FILE)) {
-    const data = JSON.parse(readFileSync(REPOS_FILE, "utf8"));
-    return Array.isArray(data) ? data.filter((r) => typeof r === "string") : [];
-  }
-  return [];
+  return loadList(REPOS_FILE, (r): r is string => typeof r === "string");
 }
 
 function saveRepos(repos: string[]) {
-  mkdirSync(dirname(REPOS_FILE), { recursive: true });
-  const tmp = `${REPOS_FILE}.tmp`;
-  writeFileSync(tmp, JSON.stringify(repos, null, 2) + "\n");
-  renameSync(tmp, REPOS_FILE);
+  saveList(REPOS_FILE, repos);
 }
 
-function AddRepoForm({ onAdd, initial }: { onAdd: (repo: string) => boolean; initial?: string }) {
+function AddRepoForm({
+  onAdd,
+  initial,
+}: {
+  onAdd: (repo: string) => boolean;
+  initial?: string;
+}) {
   const { pop } = useNavigation();
   const [error, setError] = useState<string | undefined>();
 
@@ -90,7 +135,11 @@ export default function Command() {
     try {
       return loadRepos();
     } catch (e) {
-      showToast({ style: Toast.Style.Failure, title: "Could not read repo list", message: String(e) });
+      showToast({
+        style: Toast.Style.Failure,
+        title: "Could not read repo list",
+        message: String(e),
+      });
       return [];
     }
   });
@@ -103,7 +152,10 @@ export default function Command() {
 
   const add = (repo: string): boolean => {
     if (repos.some((r) => r.toLowerCase() === repo.toLowerCase())) {
-      showToast({ style: Toast.Style.Failure, title: `${repo} is already saved` });
+      showToast({
+        style: Toast.Style.Failure,
+        title: `${repo} is already saved`,
+      });
       return false;
     }
     update([...repos, repo].sort((a, b) => a.localeCompare(b)));
@@ -113,12 +165,15 @@ export default function Command() {
 
   const remove = (repo: string) => {
     update(repos.filter((r) => r !== repo));
+    forgetFavorites(repo);
     showToast({ style: Toast.Style.Success, title: `Removed ${repo}` });
   };
 
   // Typing or pasting a repo that is not saved yet offers to add it right away.
   const typed = parseRepo(searchText);
-  const canQuickAdd = typed !== null && !repos.some((r) => r.toLowerCase() === typed.toLowerCase());
+  const canQuickAdd =
+    typed !== null &&
+    !repos.some((r) => r.toLowerCase() === typed.toLowerCase());
 
   const addAction = (
     <Action.Push
@@ -159,32 +214,47 @@ export default function Command() {
         description="Type owner/repo or paste a GitHub URL to add one."
         actions={<ActionPanel>{addAction}</ActionPanel>}
       />
-      {repos.map((repo) => (
-        <List.Item
-          key={repo}
-          title={repo}
-          icon="github.png"
-          actions={
-            <ActionPanel>
-              <Action.OpenInBrowser title="Open Pull Requests" url={prsUrl(repo)} />
-              <Action.OpenInBrowser
-                title="Open Repo"
-                url={`https://github.com/${repo}`}
-                shortcut={Keyboard.Shortcut.Common.Open}
-              />
-              <Action.CopyToClipboard title="Copy owner/repo" content={repo} />
-              {addAction}
-              <Action
-                title="Remove Repo"
-                icon={Icon.Trash}
-                style={Action.Style.Destructive}
-                shortcut={Keyboard.Shortcut.Common.Remove}
-                onAction={() => remove(repo)}
-              />
-            </ActionPanel>
-          }
-        />
-      ))}
+      <FavoritesSection targets={repos} pagesFor={repoPages} />
+      <List.Section title="Repos">
+        {repos.map((repo) => (
+          <List.Item
+            key={repo}
+            title={repo}
+            icon="github.png"
+            actions={
+              <ActionPanel>
+                <Action.OpenInBrowser
+                  title="Open Pull Requests"
+                  url={prsUrl(repo)}
+                />
+                <Action.Push
+                  title="Show Pages"
+                  icon={Icon.BulletPoints}
+                  shortcut={{ modifiers: ["cmd"], key: "return" }}
+                  target={<PagesList target={repo} pages={repoPages(repo)} />}
+                />
+                <Action.OpenInBrowser
+                  title="Open Repo"
+                  url={`https://github.com/${repo}`}
+                  shortcut={Keyboard.Shortcut.Common.Open}
+                />
+                <Action.CopyToClipboard
+                  title="Copy owner/repo"
+                  content={repo}
+                />
+                {addAction}
+                <Action
+                  title="Remove Repo"
+                  icon={Icon.Trash}
+                  style={Action.Style.Destructive}
+                  shortcut={Keyboard.Shortcut.Common.Remove}
+                  onAction={() => remove(repo)}
+                />
+              </ActionPanel>
+            }
+          />
+        ))}
+      </List.Section>
     </List>
   );
 }
