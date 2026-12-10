@@ -32,8 +32,13 @@ link "$DATA/data/snippets.json" "$LOCAL/snippets/snippets.json"
 link "$DATA/scripts" "$LOCAL/scripts"
 
 # Local extensions: build each one into ~/.local/share/vicinae/extensions.
+# Needs Node, which a fresh machine may not have yet at this point of the setup.
 for ext in "$(pwd)"/vicinae/extensions/*/; do
   [ -f "$ext/package.json" ] || continue
+  if ! command -v npm >/dev/null 2>&1; then
+    echo "\t* npm not found, skipped Vicinae extensions: run vicinae/install.sh again once Node is installed"
+    break
+  fi
   (cd "$ext" && npm install --silent && npx vici build) \
     || echo "\t* Failed to build Vicinae extension $(basename "$ext")"
 done
