@@ -30,3 +30,10 @@ link() {
 link "$DATA/data/shortcuts.json" "$LOCAL/shortcuts/shortcuts.json"
 link "$DATA/data/snippets.json" "$LOCAL/snippets/snippets.json"
 link "$DATA/scripts" "$LOCAL/scripts"
+
+# Local extensions: build each one into ~/.local/share/vicinae/extensions.
+for ext in "$(pwd)"/vicinae/extensions/*/; do
+  [ -f "$ext/package.json" ] || continue
+  (cd "$ext" && npm install --silent && npx vici build) \
+    || echo "\t* Failed to build Vicinae extension $(basename "$ext")"
+done

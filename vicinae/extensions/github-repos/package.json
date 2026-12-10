@@ -1,0 +1,29 @@
+{
+  "name": "github-repos",
+  "title": "GitHub Repos",
+  "description": "Open the pull requests of a saved GitHub repo, and manage the saved list in place.",
+  "icon": "github.png",
+  "author": "qgadrian",
+  "license": "MIT",
+  "platforms": ["macOS", "Linux"],
+  "commands": [
+    {
+      "name": "open-repo",
+      "title": "GitHub Repos",
+      "subtitle": "GitHub",
+      "description": "Pick a saved repo and open its open pull requests. Add or remove repos with the actions.",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@vicinae/api": "0.31.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.2"
+  },
+  "scripts": {
+    "build": "vici build",
+    "dev": "vici develop",
+    "lint": "vici lint"
+  }
+}

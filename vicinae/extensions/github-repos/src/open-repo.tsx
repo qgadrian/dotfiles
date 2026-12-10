@@ -1,0 +1,190 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { useState } from "react";
+import {
+  Action,
+  ActionPanel,
+  Form,
+  Icon,
+  Keyboard,
+  List,
+  showToast,
+  Toast,
+  useNavigation,
+} from "@vicinae/api";
+
+// The saved list lives next to the other Vicinae personal data, which syncs through iCloud
+// (see dotfiles/vicinae/install.sh). It is managed from this command; no need to edit it by hand.
+const REPOS_FILE = join(homedir(), "Documents/work/files/vicinae/data/github-repos.json");
+
+const REPO_RE = /^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/;
+
+function prsUrl(repo: string) {
+  return `https://github.com/${repo}/pulls?q=sort%3Aupdated-desc+is%3Apr+state%3Aopen+`;
+}
+
+// Accepts "owner/repo", "github.com/owner/repo" or a full GitHub URL; returns "owner/repo" or null.
+function parseRepo(input: string): string | null {
+  const s = input
+    .trim()
+    .replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "")
+    .replace(/\.git$/, "");
+  const repo = s.split("/").slice(0, 2).join("/");
+  return REPO_RE.test(repo) ? repo : null;
+}
+
+function loadRepos(): string[] {
+  if (existsSync(REPOS_FILE)) {
+    const data = JSON.parse(readFileSync(REPOS_FILE, "utf8"));
+    return Array.isArray(data) ? data.filter((r) => typeof r === "string") : [];
+  }
+  return [];
+}
+
+function saveRepos(repos: string[]) {
+  mkdirSync(dirname(REPOS_FILE), { recursive: true });
+  const tmp = `${REPOS_FILE}.tmp`;
+  writeFileSync(tmp, JSON.stringify(repos, null, 2) + "\n");
+  renameSync(tmp, REPOS_FILE);
+}
+
+function AddRepoForm({ onAdd, initial }: { onAdd: (repo: string) => boolean; initial?: string }) {
+  const { pop } = useNavigation();
+  const [error, setError] = useState<string | undefined>();
+
+  return (
+    <Form
+      navigationTitle="Add GitHub Repo"
+      actions={
+        <ActionPanel>
+          <Action.SubmitForm
+            title="Add Repo"
+            icon={Icon.Plus}
+            onSubmit={(values) => {
+              const repo = parseRepo(String(values.repo ?? ""));
+              if (!repo) {
+                setError("Use owner/repo or a GitHub URL");
+                return false;
+              }
+              if (onAdd(repo)) pop();
+            }}
+          />
+        </ActionPanel>
+      }
+    >
+      <Form.TextField
+        id="repo"
+        title="Repo"
+        placeholder="owner/repo or https://github.com/owner/repo"
+        defaultValue={initial}
+        error={error}
+        onChange={() => setError(undefined)}
+      />
+    </Form>
+  );
+}
+
+export default function Command() {
+  const [repos, setRepos] = useState<string[]>(() => {
+    try {
+      return loadRepos();
+    } catch (e) {
+      showToast({ style: Toast.Style.Failure, title: "Could not read repo list", message: String(e) });
+      return [];
+    }
+  });
+  const [searchText, setSearchText] = useState("");
+
+  const update = (next: string[]) => {
+    saveRepos(next);
+    setRepos(next);
+  };
+
+  const add = (repo: string): boolean => {
+    if (repos.some((r) => r.toLowerCase() === repo.toLowerCase())) {
+      showToast({ style: Toast.Style.Failure, title: `${repo} is already saved` });
+      return false;
+    }
+    update([...repos, repo].sort((a, b) => a.localeCompare(b)));
+    showToast({ style: Toast.Style.Success, title: `Added ${repo}` });
+    return true;
+  };
+
+  const remove = (repo: string) => {
+    update(repos.filter((r) => r !== repo));
+    showToast({ style: Toast.Style.Success, title: `Removed ${repo}` });
+  };
+
+  // Typing or pasting a repo that is not saved yet offers to add it right away.
+  const typed = parseRepo(searchText);
+  const canQuickAdd = typed !== null && !repos.some((r) => r.toLowerCase() === typed.toLowerCase());
+
+  const addAction = (
+    <Action.Push
+      title="Add Repo…"
+      icon={Icon.Plus}
+      shortcut={Keyboard.Shortcut.Common.New}
+      target={<AddRepoForm onAdd={add} initial={typed ?? undefined} />}
+    />
+  );
+
+  return (
+    <List
+      filtering
+      searchText={searchText}
+      onSearchTextChange={setSearchText}
+      searchBarPlaceholder="Search repos, or type owner/repo to add one"
+    >
+      {canQuickAdd && (
+        <List.Item
+          title={`Add ${typed}`}
+          icon={Icon.Plus}
+          keywords={[searchText, typed!]}
+          actions={
+            <ActionPanel>
+              <Action
+                title={`Add ${typed}`}
+                icon={Icon.Plus}
+                onAction={() => {
+                  if (add(typed!)) setSearchText("");
+                }}
+              />
+            </ActionPanel>
+          }
+        />
+      )}
+      <List.EmptyView
+        title="No saved repos"
+        description="Type owner/repo or paste a GitHub URL to add one."
+        actions={<ActionPanel>{addAction}</ActionPanel>}
+      />
+      {repos.map((repo) => (
+        <List.Item
+          key={repo}
+          title={repo}
+          icon="github.png"
+          actions={
+            <ActionPanel>
+              <Action.OpenInBrowser title="Open Pull Requests" url={prsUrl(repo)} />
+              <Action.OpenInBrowser
+                title="Open Repo"
+                url={`https://github.com/${repo}`}
+                shortcut={Keyboard.Shortcut.Common.Open}
+              />
+              <Action.CopyToClipboard title="Copy owner/repo" content={repo} />
+              {addAction}
+              <Action
+                title="Remove Repo"
+                icon={Icon.Trash}
+                style={Action.Style.Destructive}
+                shortcut={Keyboard.Shortcut.Common.Remove}
+                onAction={() => remove(repo)}
+              />
+            </ActionPanel>
+          }
+        />
+      ))}
+    </List>
+  );
+}
