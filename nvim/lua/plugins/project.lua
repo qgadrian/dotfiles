@@ -1,24 +1,23 @@
+-- Maintained fork of ahmedkhalf/project.nvim (which broke on Neovim 0.12+).
+-- Replaces LazyVim's `util.project` extra, which hardcodes the old plugin.
 return {
   {
-    "ahmedkhalf/project.nvim",
-    opts = {
-      manual_mode = false,
-      base_dirs = {
-        {
-          path = "~/workspace",
-          max_depth = 3,
-        },
-      },
-      hidden_files = true,
-      theme = "dropdown",
-    },
+    "DrKJeff16/project.nvim",
     event = "VeryLazy",
-    config = function(_, opts)
-      require("project_nvim").setup(opts)
-
-      LazyVim.on_load("telescope.nvim", function()
-        require("telescope").load_extension("projects")
-      end)
-    end,
+    dependencies = { "folke/snacks.nvim" },
+    opts = {
+      manual_mode = false, -- auto-cd to the project root on BufEnter
+      show_hidden = true,
+      snacks = { enabled = true }, -- enables `:Project snacks`
+    },
+    keys = {
+      {
+        "<leader>fp",
+        function()
+          require("project.extensions.snacks").pick()
+        end,
+        desc = "Projects",
+      },
+    },
   },
 }

@@ -128,8 +128,6 @@ vim.keymap.set("n", "<C-M-Left>", "<cmd>tabmove -1<CR>", { noremap = true, silen
 -- noremap <silent> <C-M-Right> :tabm +1<CR>
 vim.keymap.set("n", "<C-M-Right>", "<cmd>tabmove +1<CR>", { noremap = true, silent = true })
 
--- Telescope shortcuts
-vim.keymap.set("n", "<leader>fp", "<cmd>Telescope projects<cr>", {})
 
 -- LSP
 -- see diagnostics
