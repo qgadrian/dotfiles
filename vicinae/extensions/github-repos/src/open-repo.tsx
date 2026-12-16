@@ -14,6 +14,7 @@ import {
   FavoritesSection,
   forgetFavorites,
   PagesList,
+  renameRepoFavorites,
   type Page,
 } from "./pages";
 import { loadList, saveList } from "./store";
@@ -88,31 +89,34 @@ function saveRepos(repos: string[]) {
   saveList(REPOS_FILE, repos);
 }
 
-function AddRepoForm({
-  onAdd,
+function RepoForm({
+  onSave,
   initial,
+  editing = false,
 }: {
-  onAdd: (repo: string) => boolean;
+  onSave: (repo: string) => boolean;
   initial?: string;
+  editing?: boolean;
 }) {
   const { pop } = useNavigation();
   const [error, setError] = useState<string | undefined>();
 
   return (
     <Form
-      navigationTitle="Add GitHub Repo"
+      navigationTitle={editing ? "Edit GitHub Repo" : "Add GitHub Repo"}
       actions={
         <ActionPanel>
           <Action.SubmitForm
-            title="Add Repo"
-            icon={Icon.Plus}
+            title={editing ? "Save Changes" : "Add Repo"}
+            icon={editing ? Icon.Pencil : Icon.Plus}
             onSubmit={(values) => {
               const repo = parseRepo(String(values.repo ?? ""));
               if (!repo) {
                 setError("Use owner/repo or a GitHub URL");
                 return false;
               }
-              if (onAdd(repo)) pop();
+              if (!onSave(repo)) return false;
+              pop();
             }}
           />
         </ActionPanel>
@@ -150,16 +154,45 @@ export default function Command() {
     setRepos(next);
   };
 
-  const add = (repo: string): boolean => {
-    if (repos.some((r) => r.toLowerCase() === repo.toLowerCase())) {
+  const save = (repo: string, previous?: string): boolean => {
+    if (repo === previous) return true;
+    if (
+      repos.some((r) => r !== previous && r.toLowerCase() === repo.toLowerCase())
+    ) {
       showToast({
         style: Toast.Style.Failure,
         title: `${repo} is already saved`,
       });
       return false;
     }
-    update([...repos, repo].sort((a, b) => a.localeCompare(b)));
-    showToast({ style: Toast.Style.Success, title: `Added ${repo}` });
+    const next = previous
+      ? repos.map((r) => (r === previous ? repo : r))
+      : [...repos, repo];
+    try {
+      next.sort((a, b) => a.localeCompare(b));
+      saveRepos(next);
+      if (previous) {
+        try {
+          renameRepoFavorites(previous, repo);
+        } catch (e) {
+          saveRepos(repos);
+          throw e;
+        }
+      }
+      setRepos(next);
+    } catch (e) {
+      showToast({
+        style: Toast.Style.Failure,
+        title: "Could not save repo",
+        message: String(e),
+      });
+      return false;
+    }
+    if (previous) setSearchText("");
+    showToast({
+      style: Toast.Style.Success,
+      title: previous ? `Updated ${repo}` : `Added ${repo}`,
+    });
     return true;
   };
 
@@ -180,7 +213,7 @@ export default function Command() {
       title="Add Repo…"
       icon={Icon.Plus}
       shortcut={Keyboard.Shortcut.Common.New}
-      target={<AddRepoForm onAdd={add} initial={typed ?? undefined} />}
+      target={<RepoForm onSave={save} initial={typed ?? undefined} />}
     />
   );
 
@@ -202,7 +235,7 @@ export default function Command() {
                 title={`Add ${typed}`}
                 icon={Icon.Plus}
                 onAction={() => {
-                  if (add(typed!)) setSearchText("");
+                  if (save(typed!)) setSearchText("");
                 }}
               />
             </ActionPanel>
@@ -243,6 +276,17 @@ export default function Command() {
                   content={repo}
                 />
                 {addAction}
+                <Action.Push
+                  title="Edit Repo…"
+                  icon={Icon.Pencil}
+                  target={
+                    <RepoForm
+                      editing
+                      initial={repo}
+                      onSave={(next) => save(next, repo)}
+                    />
+                  }
+                />
                 <Action
                   title="Remove Repo"
                   icon={Icon.Trash}

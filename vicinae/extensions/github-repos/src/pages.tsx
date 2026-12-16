@@ -43,6 +43,19 @@ export function forgetFavorites(target: string) {
     setFavorites(favorites.filter((f) => f.target !== target));
 }
 
+export function renameRepoFavorites(previous: string, repo: string) {
+  if (!favorites.some((f) => f.target === previous)) return;
+  const oldUrl = `https://github.com/${previous}`;
+  const newUrl = `https://github.com/${repo}`;
+  setFavorites(
+    favorites.map((f) =>
+      f.target === previous
+        ? { target: repo, url: newUrl + f.url.slice(oldUrl.length) }
+        : f,
+    ),
+  );
+}
+
 export function useFavorites() {
   const current = useSyncExternalStore(
     (listener) => {

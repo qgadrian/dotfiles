@@ -14,7 +14,7 @@
       "name": "open-repo",
       "title": "GitHub Repos",
       "subtitle": "GitHub",
-      "description": "Pick a saved repo and open its open pull requests. Add or remove repos with the actions.",
+      "description": "Pick a saved repo and open its open pull requests. Add, edit, or remove repos with the actions.",
       "mode": "view"
     },
     {
