@@ -6,6 +6,7 @@ if ! command -v jq >/dev/null 2>&1; then
   exit 1
 fi
 
+settings_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 config_file="$config_dir/cli.json"
 mkdir -p "$config_dir"
@@ -23,15 +24,10 @@ fi
 updated=$(mktemp "$config_dir/.cli.json.XXXXXX")
 trap 'rm -f "$updated"' EXIT
 
-jq -s -e '
+jq -s -e --slurpfile settings "$settings_dir/cli.json" '
   (if length == 0 then {} elif length == 1 and (.[0] | type) == "object"
    then .[0] else error("Expected one JSON object in cli.json") end)
-  * {
-    "$schema": "https://opencode.ai/v2/cli.json",
-    "keybinds": {
-      "model.list": "alt+p,<leader>m"
-    }
-  }
+  * $settings[0]
 ' "$input" > "$updated"
 
 if ! cmp -s "$config_file" "$updated"; then
