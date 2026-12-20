@@ -4,7 +4,9 @@
     "leader": "ctrl+x",
     "prompt.editor": "<leader>e",
     "model.list": "alt+p,<leader>m",
-    "session.sidebar.toggle": "alt+s,<leader>b"
+    "session.sidebar.toggle": "alt+s,<leader>b",
+    "variant.cycle": "alt+e,ctrl+t",
+    "input.visual.line.end": false
   },
   "diffs": {
     "wrap": "word"
