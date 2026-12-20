@@ -3,7 +3,8 @@
   "keybinds": {
     "leader": "ctrl+x",
     "prompt.editor": "<leader>e",
-    "model.list": "alt+p,<leader>m"
+    "model.list": "alt+p,<leader>m",
+    "session.sidebar.toggle": "alt+s,<leader>b"
   },
   "diffs": {
     "wrap": "word"
