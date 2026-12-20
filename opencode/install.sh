@@ -48,7 +48,7 @@ jq -s -e --slurpfile settings "$settings_dir/cli.json" --arg tabs "$settings_dir
     then . else . + [$tabs] end)
   | if $cockpit == "" then . else
       {package: $cockpit, options: {binary: $aidrian, contextMeter: true, providerUsage: {
-        codexLimits: true, shareLimits: true, alwaysShowProviders: true, showNoSessionUsage: false
+        codexLimits: true, shareLimits: true, goLimits: false, alwaysShowProviders: true, showNoSessionUsage: false
       }}} as $entry
       | .plugins |= (
           if any(.[]; . == $cockpit or (type == "object" and .package == $cockpit)) then
