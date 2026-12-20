@@ -31,6 +31,30 @@ vim.keymap.set("n", "Y", function()
   return "yg_"
 end, { expr = true, desc = "Yank to end of text in OpenCode" })
 
+-- Select the row as characters so trailing screen padding stays unselected.
+local opencode_row_selection = false
+vim.keymap.set("n", "V", function()
+  if not require("config.opencode_tabs").terminal_snapshot(vim.api.nvim_get_current_buf()) then return "V" end
+  if not vim.api.nvim_get_current_line():find("%S") then return "<Ignore>" end
+  opencode_row_selection = true
+  return "0vg_"
+end, { expr = true, desc = "Select row text in OpenCode" })
+
+vim.api.nvim_create_autocmd("ModeChanged", {
+  group = vim.api.nvim_create_augroup("OpenCodeRowSelection", { clear = true }),
+  pattern = "v:*",
+  callback = function() opencode_row_selection = false end,
+})
+
+for key, motion in pairs({ j = "j", k = "k", ["<Down>"] = "j", ["<Up>"] = "k" }) do
+  vim.keymap.set("x", key, function()
+    -- Preserve LazyVim's display-line movement for ordinary Visual selections.
+    if not opencode_row_selection then return vim.v.count == 0 and "g" .. motion or motion end
+    return motion .. "<Cmd>lua " ..
+      "vim.cmd.normal({ vim.fn.line('.') < vim.fn.line('v') and 'og_o0' or 'o0og_', bang = true })<CR>"
+  end, { expr = true, desc = "Extend OpenCode selection to the row text boundary" })
+end
+
 -- Highlight current word without moving
 vim.keymap.set("n", "<leader>hw", ":let @/='\\<<C-R>=expand(\"<cword>\")<CR>\\>'<CR>:set hls<CR>", { noremap = true })
 
