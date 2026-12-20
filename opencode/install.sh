@@ -7,6 +7,21 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 settings_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+harness_dir="${AIDRIAN_HARNESS_DIR:-$settings_dir/../../aidrian-harness}"
+cockpit=
+aidrian=
+if [ -f "$harness_dir/plugins/aidrian-opencode-mod/package.json" ] &&
+   [ -x "$harness_dir/plugins/aidrian/bin/aidrian" ]; then
+  harness_dir=$(CDPATH= cd -- "$harness_dir" && pwd -P)
+  cockpit="$harness_dir/plugins/aidrian-opencode-mod"
+  aidrian="$harness_dir/plugins/aidrian/bin/aidrian"
+elif [ -n "${AIDRIAN_HARNESS_DIR:-}" ]; then
+  echo "No aidrian cockpit and executable found in $harness_dir." >&2
+  exit 1
+else
+  echo "Skipping the aidrian cockpit: clone aidrian-harness beside dotfiles or set AIDRIAN_HARNESS_DIR." >&2
+fi
+
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 config_file="$config_dir/cli.json"
 mkdir -p "$config_dir"
@@ -24,12 +39,25 @@ fi
 updated=$(mktemp "$config_dir/.cli.json.XXXXXX")
 trap 'rm -f "$updated"' EXIT
 
-jq -s -e --slurpfile settings "$settings_dir/cli.json" --arg tabs "$settings_dir/nvim-tabs" '
+jq -s -e --slurpfile settings "$settings_dir/cli.json" --arg tabs "$settings_dir/nvim-tabs" \
+  --arg cockpit "$cockpit" --arg aidrian "$aidrian" '
   (if length == 0 then {} elif length == 1 and (.[0] | type) == "object"
    then .[0] else error("Expected one JSON object in cli.json") end)
   * $settings[0]
   | .plugins |= ((. // []) | if any(.[]; . == $tabs or (type == "object" and .package == $tabs))
     then . else . + [$tabs] end)
+  | if $cockpit == "" then . else
+      {package: $cockpit, options: {binary: $aidrian, providerUsage: {
+        codexLimits: true, shareLimits: true, alwaysShowProviders: true, showNoSessionUsage: false
+      }}} as $entry
+      | .plugins |= (
+          if any(.[]; . == $cockpit or (type == "object" and .package == $cockpit)) then
+            map(if . == $cockpit then $entry
+                elif type == "object" and .package == $cockpit then $entry * .
+                else . end)
+          else . + [$entry] end
+        )
+    end
 ' "$input" > "$updated"
 
 if ! cmp -s "$config_file" "$updated"; then

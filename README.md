@@ -16,6 +16,16 @@ Collection of scripts that will automate the setup of a fresh workstation.
 
 run `./install.sh`
 
+### OpenCode cockpit
+
+The OpenCode installer registers the Aidrian sidebar when `aidrian-harness` is
+cloned beside `dotfiles`. For a checkout elsewhere, run
+`AIDRIAN_HARNESS_DIR=/path/to/aidrian-harness sh opencode/install.sh`.
+The installer fills in machine-local paths and preserves existing cockpit options.
+Codex limits use the locally installed, signed-in Codex CLI. OpenCode Go limits
+use the signed-in OpenCode account. Claude limits also need `shareLimits` enabled
+in the Claude Code Aidrian mod; account readings and credentials stay out of dotfiles.
+
 ## DISCLAIMER
 
 This project is intended to **work only with macOS** and is using my own
