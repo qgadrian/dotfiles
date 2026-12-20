@@ -47,7 +47,7 @@ jq -s -e --slurpfile settings "$settings_dir/cli.json" --arg tabs "$settings_dir
   | .plugins |= ((. // []) | if any(.[]; . == $tabs or (type == "object" and .package == $tabs))
     then . else . + [$tabs] end)
   | if $cockpit == "" then . else
-      {package: $cockpit, options: {binary: $aidrian, providerUsage: {
+      {package: $cockpit, options: {binary: $aidrian, contextMeter: true, providerUsage: {
         codexLimits: true, shareLimits: true, alwaysShowProviders: true, showNoSessionUsage: false
       }}} as $entry
       | .plugins |= (
@@ -57,6 +57,9 @@ jq -s -e --slurpfile settings "$settings_dir/cli.json" --arg tabs "$settings_dir
                 else . end)
           else . + [$entry] end
         )
+      | if any(.plugins[]; type == "object" and .package == $cockpit and .options.contextMeter == true)
+           and (.plugins | index("-opencode.sidebar.context") | not)
+        then .plugins += ["-opencode.sidebar.context"] else . end
     end
 ' "$input" > "$updated"
 
