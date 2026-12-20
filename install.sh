@@ -37,6 +37,8 @@ source ./karabiner/install.sh
 
 source ./ai/install.sh
 
+sh ./opencode/install.sh
+
 echo "\n########################"
 echo "########################"
 echo "Done!"
