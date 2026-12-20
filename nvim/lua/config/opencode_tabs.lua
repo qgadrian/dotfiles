@@ -51,6 +51,12 @@ local function terminal_state(pid, records)
   return best
 end
 
+function M.terminal_snapshot(buf, records)
+  if vim.bo[buf].buftype ~= "terminal" then return end
+  local ok, pid = pcall(vim.fn.jobpid, vim.bo[buf].channel)
+  if ok and pid > 0 then return terminal_state(pid, records or snapshots()) end
+end
+
 local function scan()
   local records = snapshots()
   local next_tabs = {}
@@ -58,12 +64,9 @@ local function scan()
     for _, tab in ipairs(vim.api.nvim_list_tabpages()) do
       for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
         local buf = vim.api.nvim_win_get_buf(win)
-        if vim.bo[buf].buftype == "terminal" then
-          local ok, pid = pcall(vim.fn.jobpid, vim.bo[buf].channel)
-          local data = ok and pid > 0 and terminal_state(pid, records)
-          local old = next_tabs[tab]
-          if data and (not old or priority[data.badge] > priority[old.badge]) then next_tabs[tab] = data end
-        end
+        local data = M.terminal_snapshot(buf, records)
+        local old = next_tabs[tab]
+        if data and (not old or priority[data.badge] > priority[old.badge]) then next_tabs[tab] = data end
       end
     end
   end

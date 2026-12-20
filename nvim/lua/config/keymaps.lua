@@ -23,6 +23,14 @@ vim.keymap.set("t", "<C-v><Esc>", "<Esc>", { noremap = true })
 -- tnoremap <C-[> <Esc>
 vim.keymap.set("t", "<C-[>", "<Esc>", { noremap = true })
 
+-- OpenCode pads terminal rows to the screen edge. Skip that padding when yanking.
+vim.keymap.set("n", "Y", function()
+  if not require("config.opencode_tabs").terminal_snapshot(vim.api.nvim_get_current_buf()) then return "y$" end
+  local end_of_text = vim.api.nvim_get_current_line():match(".*%S()")
+  if vim.v.count <= 1 and (not end_of_text or vim.fn.col(".") >= end_of_text) then return "<Ignore>" end
+  return "yg_"
+end, { expr = true, desc = "Yank to end of text in OpenCode" })
+
 -- Highlight current word without moving
 vim.keymap.set("n", "<leader>hw", ":let @/='\\<<C-R>=expand(\"<cword>\")<CR>\\>'<CR>:set hls<CR>", { noremap = true })
 
