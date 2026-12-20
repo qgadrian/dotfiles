@@ -1,0 +1,6 @@
+{
+  "name": "opencode-nvim-tabs",
+  "private": true,
+  "type": "module",
+  "exports": { "./tui": "./tui.ts" }
+}

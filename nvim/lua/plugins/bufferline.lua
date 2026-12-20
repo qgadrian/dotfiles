@@ -19,7 +19,7 @@ return {
   opts = {
     options = {
       mode = "tabs",
-      name_formatter = function(item)
+      name_formatter = require("config.opencode_tabs").wrap(function(item)
         local tabnr = item.tabnr
         if not tabnr or not vim.api.nvim_tabpage_is_valid(tabnr) then
           return item.name
@@ -43,7 +43,7 @@ return {
         end
 
         return display
-      end,
+      end),
     },
   },
 }

@@ -24,10 +24,12 @@ fi
 updated=$(mktemp "$config_dir/.cli.json.XXXXXX")
 trap 'rm -f "$updated"' EXIT
 
-jq -s -e --slurpfile settings "$settings_dir/cli.json" '
+jq -s -e --slurpfile settings "$settings_dir/cli.json" --arg tabs "$settings_dir/nvim-tabs" '
   (if length == 0 then {} elif length == 1 and (.[0] | type) == "object"
    then .[0] else error("Expected one JSON object in cli.json") end)
   * $settings[0]
+  | .plugins |= ((. // []) | if any(.[]; . == $tabs or (type == "object" and .package == $tabs))
+    then . else . + [$tabs] end)
 ' "$input" > "$updated"
 
 if ! cmp -s "$config_file" "$updated"; then
