@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Pick a project agent, chat model and effort with peco. Esc cancels.
+Start a standalone OpenCode V2 TUI without sending a prompt. Selected
+defaults apply to this process, including any new tabs opened in it."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from urllib.parse import urlencode
+
+OC = "/opt/homebrew/bin/opencode"
+HERE = os.getcwd()
+QUERY = "?" + urlencode({"location[directory]": HERE})
+
+
+def catalog(path, wanted=None):
+    # A cold V2 service can return only built-ins while loading the project.
+    for delay in (0, 0.3, 0.8, 1.5):
+        time.sleep(delay)
+        result = json.loads(subprocess.check_output([OC, "api", "get", "/api/" + path + QUERY]))
+        if result["location"]["directory"] != HERE:
+            sys.exit("openclaudio: unexpected project location")
+        if result["data"] and (not wanted or any(x["id"] == wanted for x in result["data"])):
+            return result["data"]
+    return result["data"]
+
+
+def choose(label, supplied, options):
+    if not options:
+        sys.exit(f"openclaudio: no available {label}")
+    if supplied is not None:
+        if supplied not in options:
+            sys.exit(f"openclaudio: unavailable {label}: {supplied!r}")
+        return supplied
+    rows = {f"{i}. {text}": key for i, (key, text) in enumerate(options.items(), 1)}
+    if any(not row.isprintable() for row in rows):
+        sys.exit(f"openclaudio: invalid {label} label")
+    picker = subprocess.run(["peco", "--prompt", label + "> "],
+                            input="\n".join(rows) + "\n", text=True, stdout=subprocess.PIPE)
+    row = picker.stdout.rstrip("\n")
+    if picker.returncode or row not in rows:
+        sys.exit(130)
+    return rows[row]
+
+
+def model_order(models):
+    """Put major-version models before minor revisions across all providers."""
+    def is_minor(ref):
+        provider, name = ref.split("/", 1)
+        for match in re.finditer(r"(?<=\d)[.-]\d+(?=-|$)", name):
+            parent = name[:match.start()] + name[match.end():]
+            if provider + "/" + parent in models:
+                return True
+        return False
+
+    return sorted(models, key=lambda ref: (is_minor(ref), ref))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--agent", "-a", action="append", help="agent ID or Orchestrator")
+    parser.add_argument("--model", "-m", action="append", help="provider/model[#variant]")
+    parser.add_argument("--effort", "--variant", action="append", help="variant ID or default")
+    parser.add_argument("--dry-run", action="store_true", help="show choices without creating a session")
+    args = parser.parse_args()
+    if any(len(values or []) > 1 for values in (args.agent, args.model, args.effort)):
+        parser.error("specify each choice once")
+    agent, model, effort = [(values or [None])[0] for values in (args.agent, args.model, args.effort)]
+    if model and "#" in model:
+        if effort is not None:
+            parser.error("choose either #variant or --effort")
+        model, effort = model.split("#", 1)
+
+    labels = {"build": "Build", "plan": "Plan", "aidrian-coordinator": "Orchestrator"}
+    wanted = next((k for k, v in labels.items() if v.lower() == (agent or "").lower()), agent)
+    agents = {a["id"]: a for a in catalog("agent", wanted) if not a.get("hidden")}
+    if agent and agent not in agents:
+        agent = wanted
+    preferred_agents = ("general", "explore", *labels)
+    agent = choose("Agent", agent, {
+        key: f"{labels.get(key, agents[key]['name'])} ({key})"
+        for key in dict.fromkeys([*preferred_agents, *sorted(agents)]) if key in agents
+    })
+    def chat(m):
+        if m.get("type") is not None:
+            return m["type"] == "chat"
+        caps = m.get("capabilities") or {}
+        return "text" in caps.get("input", []) and "text" in caps.get("output", [])
+    models = {m["providerID"] + "/" + m["id"]: m for m in catalog("model")
+              if m.get("enabled") and chat(m)}
+    model = choose("Model", model, {key: key for key in model_order(models)})
+    selected = models[model]
+    variants = {v["id"]: v["id"] for v in selected["variants"]}
+    if not variants and effort is None:
+        effort = "default"
+    effort = choose("Effort", effort, {"default": "default (no override)", **variants})
+    ref = {k: selected[k] for k in ("providerID", "id")}
+    if effort != "default":
+        ref["variant"] = effort
+    body = {"agent": agent, "model": ref, "location": {"directory": HERE}}
+    if args.dry_run:
+        print(json.dumps(body))
+        return
+    # Attaching to an empty API session resets the TUI composer in V2.6.6.
+    # Merge only the selected defaults; keep the original prompt and rules.
+    try:
+        config = json.loads(os.environ.get("OPENCODE_CONFIG_CONTENT", "{}"))
+    except ValueError:
+        parser.error("existing OPENCODE_CONFIG_CONTENT must be valid JSON")
+    if not isinstance(config, dict) or not isinstance(config.setdefault("agents", {}), dict):
+        parser.error("cannot safely merge existing OpenCode configuration")
+    entry = config["agents"].setdefault(agent, {})
+    if not isinstance(entry, dict) or entry.get("disable"):
+        parser.error("cannot safely merge selected agent configuration")
+    config["default_agent"] = agent
+    config["model"] = entry["model"] = model + ("#" + effort if effort != "default" else "")
+    if agents[agent]["mode"] == "subagent":
+        entry["mode"] = "all"
+    os.environ["OPENCODE_CONFIG_CONTENT"] = json.dumps(config)
+    os.execl(OC, OC, "--standalone")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as error:
+        sys.exit(f"openclaudio: {error}")

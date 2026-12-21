@@ -7,6 +7,15 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 settings_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+script="$settings_dir/openclaudio"
+link="$HOME/.local/bin/openclaudio"
+mkdir -p "$HOME/.local/bin"
+if [ -e "$link" ] && [ ! -L "$link" ] && ! cmp -s "$link" "$script"; then
+  echo "Refusing to replace a different file: $link" >&2
+  exit 1
+fi
+ln -sf "$script" "$link"
+
 harness_dir="${AIDRIAN_HARNESS_DIR:-$settings_dir/../../aidrian-harness}"
 cockpit=
 aidrian=
