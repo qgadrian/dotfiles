@@ -12,7 +12,7 @@
     "wrap": "word"
   },
   "session": {
-    "sidebar": "hide",
+    "sidebar": "auto",
     "scrollbar": false,
     "thinking": "show",
     "permissions": "autoaccept"
@@ -26,7 +26,7 @@
   },
   "attention": {
     "notifications": true,
-    "sound": true
+    "sound": false
   },
   "theme": {
     "name": "opencode",

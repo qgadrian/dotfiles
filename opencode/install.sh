@@ -46,7 +46,8 @@ if [ ! -e "$config_file" ]; then
 fi
 
 updated=$(mktemp "$config_dir/.cli.json.XXXXXX")
-trap 'rm -f "$updated"' EXIT
+server_updated=
+trap 'rm -f "$updated" ${server_updated:+"$server_updated"}' EXIT
 
 jq -s -e --slurpfile settings "$settings_dir/cli.json" --arg tabs "$settings_dir/nvim-tabs" \
   --arg cockpit "$cockpit" --arg aidrian "$aidrian" '
@@ -74,4 +75,43 @@ jq -s -e --slurpfile settings "$settings_dir/cli.json" --arg tabs "$settings_dir
 
 if ! cmp -s "$config_file" "$updated"; then
   mv -f "$updated" "$config_file"
+fi
+
+# Server configuration. Unlike cli.json this needs no generated paths, so the tracked file is
+# merged whole, except for plugins, which are appended so a locally added plugin survives.
+server_file="$config_dir/opencode.json"
+
+if [ -L "$server_file" ]; then
+  echo "OpenCode server configuration is a symlink; update its target directly: $server_file" >&2
+  exit 1
+fi
+
+server_input="$server_file"
+if [ ! -e "$server_file" ]; then
+  server_input=/dev/null
+fi
+
+server_updated=$(mktemp "$config_dir/.opencode.json.XXXXXX")
+
+jq -s -e --slurpfile settings "$settings_dir/opencode.json" '
+  (if length == 0 then {} elif length == 1 and (.[0] | type) == "object"
+   then .[0] else error("Expected one JSON object in opencode.json") end)
+  * ($settings[0] | del(.plugins))
+  | .plugins |= (
+      reduce (($settings[0].plugins) // [])[] as $entry ((. // []);
+        if ($entry | type) == "object" then
+          if any(.[]; type == "object" and .package == $entry.package)
+            then map(if type == "object" and .package == $entry.package then $entry * . else . end)
+          elif any(.[]; . == $entry.package)
+            then map(if . == $entry.package then $entry else . end)
+          else . + [$entry] end
+        else
+          if any(.[]; . == $entry or (type == "object" and .package == $entry))
+            then . else . + [$entry] end
+        end)
+    )
+' "$server_input" > "$server_updated"
+
+if ! cmp -s "$server_file" "$server_updated"; then
+  mv -f "$server_updated" "$server_file"
 fi
