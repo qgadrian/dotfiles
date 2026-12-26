@@ -6,6 +6,17 @@ import { Plugin } from "@opencode/plugin/tui"
 export default Plugin.define({
   id: "nvim-tabs",
   setup(context) {
+    // An exact /re match takes precedence over /restart in slash completion.
+    context.keymap.layer(() => ({
+      mode: "global",
+      commands: [{
+        id: "nvim-tabs.session.resume",
+        title: "Switch session",
+        slash: { name: "re" },
+        run: () => { context.keymap.dispatch("session.list") },
+      }],
+    }))
+
     if (!process.env.NVIM) return
 
     const directory = join(homedir(), ".cache", "opencode-nvim-tabs")
