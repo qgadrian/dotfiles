@@ -116,3 +116,42 @@ jq -s -e --slurpfile settings "$settings_dir/opencode.json" '
 if ! cmp -s "$server_file" "$server_updated"; then
   mv -f "$server_updated" "$server_file"
 fi
+
+# iOS notifications are opt-in, so the plugin stays out of the tracked opencode.json.
+notify_plugin=opencode-mobile-notifications
+old_notify_plugin='github:anomalyco/opencode-ios#main::path:packages/notify-plugin'
+
+if ! jq -e --arg p "$notify_plugin" \
+     'any((.plugins // [])[]; . == $p or (type == "object" and .package == $p))' \
+     "$server_file" >/dev/null; then
+  if [ -t 0 ]; then
+    printf 'Set up OpenCode iOS notifications? [y/N] '
+    read -r answer || answer=
+    case $answer in
+      [yY] | [yY][eE][sS])
+        # The CLI adds the plugin to the global config; the jq pass below covers a missing
+        # or failed CLI and drops the old opencode-ios plugin either way.
+        if command -v opencode >/dev/null 2>&1; then
+          opencode plugin add "$notify_plugin" ||
+            echo "opencode plugin add failed; adding $notify_plugin to $server_file directly." >&2
+        fi
+        if [ -L "$server_file" ]; then
+          echo "OpenCode server configuration is a symlink; update its target directly: $server_file" >&2
+          exit 1
+        fi
+        rm -f "$server_updated"
+        server_updated=$(mktemp "$config_dir/.opencode.json.XXXXXX")
+        jq -e --arg p "$notify_plugin" --arg old "$old_notify_plugin" '
+          .plugins |= ((. // [])
+            | map(select(. != $old and (type != "object" or .package != $old)))
+            | if any(.[]; . == $p or (type == "object" and .package == $p)) then . else . + [$p] end)
+        ' "$server_file" > "$server_updated"
+        if ! cmp -s "$server_file" "$server_updated"; then
+          mv -f "$server_updated" "$server_file"
+        fi
+        ;;
+    esac
+  else
+    echo "Skipping OpenCode iOS notifications: no terminal to ask." >&2
+  fi
+fi

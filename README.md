@@ -26,6 +26,8 @@ and preserves existing cockpit options.
 Codex limits use the locally installed, signed-in Codex CLI. This setup leaves
 OpenCode Go limits hidden. Claude limits also need `shareLimits` enabled
 in the Claude Code Aidrian mod; account readings and credentials stay out of dotfiles.
+When run from a terminal, the installer also asks whether to set up OpenCode iOS
+notifications (`opencode-mobile-notifications`); the answer defaults to no.
 
 ## DISCLAIMER
 
